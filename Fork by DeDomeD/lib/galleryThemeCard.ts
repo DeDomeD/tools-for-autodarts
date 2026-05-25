@@ -6,6 +6,10 @@ export interface GalleryThemeCard {
   layout: ThemeLayout;
   description: string;
   previewBg: string;
+  previewPanel?: string;
+  previewAccent?: string;
+  previewAccentSoft?: string;
+  previewGlow?: string;
   /** Data-URL oder https-Thumbnail, falls vorhanden */
   previewImageUrl?: string;
   previewImageRef?: string;

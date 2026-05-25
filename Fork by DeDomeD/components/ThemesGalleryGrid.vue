@@ -46,6 +46,7 @@
       v-else
       class="grid grid-cols-1 gap-5 lg:grid-cols-2"
     >
+      <ThemeGalleryResetStandardCard @changed="reloadCards" />
       <ThemeGalleryCard
         v-for="card in filteredCards"
         :key="`${card.layout}-${card.id}`"
@@ -66,6 +67,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import ThemeGalleryCard from "@dedomed/components/ThemeGalleryCard.vue";
+import ThemeGalleryResetStandardCard from "@dedomed/components/ThemeGalleryResetStandardCard.vue";
 import { getAdmGalleryCards } from "@dedomed/lib/admGalleryCards";
 import type { GalleryThemeCard } from "@dedomed/lib/galleryThemeCard";
 

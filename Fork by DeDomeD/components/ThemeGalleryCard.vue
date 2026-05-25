@@ -36,24 +36,15 @@
       @click="onCardClick"
     />
     <div class="gradient-mask-left pointer-events-none absolute inset-y-0 right-0 w-2/3 overflow-hidden">
-      <div
-        v-if="backgroundSrc"
-        class="absolute inset-0 bg-cover bg-center"
-        :style="{ backgroundImage: `url('${backgroundSrc}')` }"
-      />
-      <img
-        v-if="displaySrc"
-        :src="displaySrc"
-        alt=""
-        class="relative z-[1] size-full object-cover object-center"
-        loading="lazy"
-        referrerpolicy="no-referrer"
-        @error="onImageError"
-      >
-      <div
-        v-else
-        class="size-full opacity-90"
-        :style="{ background: safeCard.previewBg }"
+      <ThemeGalleryMatchPreview
+        :layout="safeCard.layout"
+        :preview-bg="safeCard.previewBg"
+        :preview-panel="safeCard.previewPanel"
+        :preview-accent="safeCard.previewAccent"
+        :preview-accent-soft="safeCard.previewAccentSoft"
+        :preview-glow="safeCard.previewGlow"
+        :background-src="backgroundSrc || undefined"
+        :photo-src="previewSrc || undefined"
       />
     </div>
   </div>
@@ -62,6 +53,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import AppToggle from "@/components/AppToggle.vue";
+import ThemeGalleryMatchPreview from "@dedomed/components/ThemeGalleryMatchPreview.vue";
 import { applyGalleryThemeFromTools, clearThemeFromTools } from "@dedomed/lib/admThemeApplyClient";
 import { resolveGalleryCardPreview } from "@dedomed/lib/admGalleryPreview";
 import { bridgeToggleFavorite } from "@dedomed/lib/admThemesBridge";
@@ -75,6 +67,10 @@ const safeCard = computed(() => ({
   layout: props.card?.layout === "vertical" ? "vertical" as const : "horizontal" as const,
   description: String(props.card?.description || ""),
   previewBg: String(props.card?.previewBg || "linear-gradient(180deg, #16243a 0%, #0b0f15 100%)"),
+  previewPanel: String(props.card?.previewPanel || "rgba(17,24,39,.86)"),
+  previewAccent: String(props.card?.previewAccent || "#19c7ff"),
+  previewAccentSoft: String(props.card?.previewAccentSoft || "rgba(25,199,255,.18)"),
+  previewGlow: String(props.card?.previewGlow || "rgba(25,199,255,.22)"),
   active: !!props.card?.active,
   favorite: !!props.card?.favorite
 }));
@@ -82,27 +78,15 @@ const emit = defineEmits<{ changed: [] }>();
 
 const previewSrc = ref("");
 const backgroundSrc = ref("");
-const imageFailed = ref(false);
 
 const layoutLabel = computed(() =>
   safeCard.value.layout === "vertical" ? "Vertikal" : "Horizontal"
 );
 
-/** Screenshot/Thumb bevorzugen; nur Hintergrund wenn kein Vordergrund. */
-const displaySrc = computed(() => {
-  if (imageFailed.value) return backgroundSrc.value || "";
-  return previewSrc.value || backgroundSrc.value || "";
-});
-
 async function refreshPreview() {
-  imageFailed.value = false;
   const resolved = await resolveGalleryCardPreview(props.card);
   previewSrc.value = resolved.foregroundSrc;
   backgroundSrc.value = resolved.backgroundSrc;
-}
-
-function onImageError() {
-  imageFailed.value = true;
 }
 
 function notify() {

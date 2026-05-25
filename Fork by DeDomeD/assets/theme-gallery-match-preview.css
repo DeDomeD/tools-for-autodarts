@@ -1,0 +1,269 @@
+/**
+ * Galerie-Match-Vorschau (Tools-Kachel) — nur unter .adm-tools-gallery-match-preview.
+ * Kein Import von adm-themes-panel.css (vermeidet globale Layout-Kollisionen).
+ */
+
+.adm-tools-gallery-match-preview.communityGalleryPreviewShell {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  border-radius: 0;
+  overflow: hidden;
+  background: var(--preview-bg, #0b101c);
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+}
+
+.adm-tools-gallery-match-preview.communityPreview {
+  min-height: 0;
+  height: 100%;
+  padding: 0;
+  background:
+    radial-gradient(circle at 82% 18%, var(--preview-glow), transparent 28%),
+    var(--preview-bg);
+}
+
+.adm-tools-gallery-match-preview.communityPreview::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background:
+    linear-gradient(180deg, rgba(5, 10, 18, 0.28), transparent 38%),
+    linear-gradient(0deg, rgba(5, 10, 18, 0.42), transparent 42%);
+  pointer-events: none;
+  opacity: 0.55;
+}
+
+.adm-tools-gallery-match-preview .communityPreviewPhotoHost {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.adm-tools-gallery-match-preview .communityPreviewPhotoHost--bg {
+  z-index: 0;
+}
+
+.adm-tools-gallery-match-preview .communityPreviewPhotoHost:not(.communityPreviewPhotoHost--bg) {
+  z-index: 0;
+}
+
+.adm-tools-gallery-match-preview .communityPreviewPhotoHost .communityPreviewImage {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center center;
+  background-color: #0b101c;
+}
+
+.adm-tools-gallery-match-preview .communityPreviewPhotoHost--bg .communityPreviewImage {
+  opacity: 0.55;
+}
+
+.adm-tools-gallery-match-preview .communityPreviewPhotoHost:not(.communityPreviewPhotoHost--bg) .communityPreviewImage {
+  opacity: 0.38;
+}
+
+.adm-tools-gallery-match-preview .communityPreviewGameMock {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+  padding: 6px 8px 8px;
+  pointer-events: none;
+}
+
+.adm-tools-gallery-match-preview .communityPreviewGameMock--noTopLabel .communityPreviewFallback {
+  margin-top: 4px;
+}
+
+.adm-tools-gallery-match-preview .communityPreviewFallback {
+  position: relative;
+  z-index: 2;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.adm-tools-gallery-match-preview .communityPreviewTop,
+.adm-tools-gallery-match-preview .communityPreviewFooter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.adm-tools-gallery-match-preview .communityPreviewBoardRingWrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+}
+
+.adm-tools-gallery-match-preview .communityPreviewDartboard {
+  position: relative;
+  flex: 0 0 auto;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.45),
+    0 0 0 4px var(--preview-glow),
+    0 6px 18px rgba(0, 0, 0, 0.35);
+  filter: saturate(1.05);
+}
+
+.adm-tools-gallery-match-preview .communityPreviewDartboardSvg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+}
+
+.adm-tools-gallery-match-preview .communityDot,
+.adm-tools-gallery-match-preview .communityPill,
+.adm-tools-gallery-match-preview .communityChip,
+.adm-tools-gallery-match-preview .communityScore,
+.adm-tools-gallery-match-preview .communityLine {
+  display: block;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.adm-tools-gallery-match-preview .communityDot {
+  width: 7px;
+  height: 7px;
+  background: var(--preview-accent);
+  box-shadow: 0 0 10px var(--preview-glow);
+}
+
+.adm-tools-gallery-match-preview .communityPill {
+  margin-left: auto;
+  width: 44px;
+  height: 7px;
+  background: var(--preview-accent-soft);
+}
+
+.adm-tools-gallery-match-preview .communityChip {
+  width: 26px;
+  height: 7px;
+}
+
+.adm-tools-gallery-match-preview .communityChip.wide {
+  width: 48px;
+  background: var(--preview-accent-soft);
+}
+
+.adm-tools-gallery-match-preview .communityLine {
+  width: 72%;
+  height: 6px;
+}
+
+.adm-tools-gallery-match-preview .communityLine.short {
+  width: 36%;
+}
+
+.adm-tools-gallery-match-preview .communityAvatar {
+  display: block;
+  width: 17px;
+  height: 17px;
+  border-radius: 999px;
+  margin-bottom: 5px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0.28));
+}
+
+.adm-tools-gallery-match-preview .communityPreviewPlayer {
+  padding: 7px 8px;
+  border-radius: 12px;
+  min-height: 48px;
+  background: var(--preview-panel);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-sizing: border-box;
+}
+
+.adm-tools-gallery-match-preview .communityPreviewPlayer.active {
+  border-color: var(--preview-accent-soft);
+  box-shadow: 0 0 0 1px var(--preview-accent-soft) inset;
+}
+
+.adm-tools-gallery-match-preview .communityScore {
+  width: 52%;
+  height: 15px;
+  margin-top: 7px;
+  background: var(--preview-accent-soft);
+}
+
+.adm-tools-gallery-match-preview .communityScore.dim {
+  opacity: 0.55;
+}
+
+/* Vertikal: Scores oben, Scheibe darunter */
+.adm-tools-gallery-match-preview.communityPreview--scoreTop .communityPreviewScoreTopRow {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.adm-tools-gallery-match-preview.communityPreview--scoreTop .communityPreviewBoardRingWrap {
+  flex: 1 1 auto;
+  min-height: 56px;
+  margin-top: 6px;
+  margin-bottom: 2px;
+}
+
+.adm-tools-gallery-match-preview.communityPreview--scoreTop .communityPreviewDartboard {
+  width: 84px;
+  height: 84px;
+}
+
+/* Horizontal: Scores links/rechts, Scheibe Mitte */
+.adm-tools-gallery-match-preview.communityPreview--scoreSide .communityPreviewScoreSideStage {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 8px;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.adm-tools-gallery-match-preview.communityPreview--scoreSide .communityPreviewScoreSideCol {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+}
+
+.adm-tools-gallery-match-preview.communityPreview--scoreSide .communityPreviewScoreSideCol .communityPreviewPlayer {
+  flex: 1 1 auto;
+  min-height: 50px;
+  width: 100%;
+}
+
+.adm-tools-gallery-match-preview.communityPreview--scoreSide .communityPreviewScoreSideCol .communityPreviewPlayer.tall {
+  min-height: 54px;
+}
+
+.adm-tools-gallery-match-preview.communityPreview--scoreSide .communityPreviewBoardRingWrap {
+  flex: 0 0 auto;
+  align-self: center;
+  padding: 0 2px;
+}
+
+.adm-tools-gallery-match-preview.communityPreview--scoreSide .communityPreviewDartboard {
+  width: 72px;
+  height: 72px;
+}
