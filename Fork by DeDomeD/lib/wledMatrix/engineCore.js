@@ -1,0 +1,1089 @@
+﻿/**
+ * WLED matrix engine (ported from Autodarts Modules Modules/wled/engine.js)
+ */
+let _getSettings = () => ({});
+
+export function configureWledMatrixEngine(deps) {
+  _getSettings = deps.getSettings || _getSettings;
+  if (deps.onMatrixScoreLog) {
+    ADM.triggerWorkerLog.printAdmWledMatrixLine = (opts) => {
+      try { deps.onMatrixScoreLog(opts); } catch { /* ignore */ }
+    };
+  }
+}
+
+function getSettings() {
+  return _getSettings() || {};
+}
+
+function parseControllers(settings) {
+  try {
+    const raw = settings?.wledControllersJson;
+    const arr = typeof raw === "string" ? JSON.parse(raw || "[]") : raw;
+    if (!Array.isArray(arr)) return [];
+    return arr
+      .filter((item) => item && typeof item === "object")
+      .map((item, index) => ({
+        id: String(item.id || `ctrl_${index + 1}`).trim(),
+        name: String(item.name || "").trim(),
+        endpoint: String(item.endpoint || item.url || "").trim()
+      }))
+      .filter((item) => !!item.id);
+  } catch {
+    return [];
+  }
+}
+
+const ADM = {
+  getSettings,
+  triggerWorkerLog: {
+    printAdmWledMatrixLine() { /* set by configure */ }
+  },
+  logger: {
+    info: () => {},
+    error: (_c, _m, extra) => console.error("[wled-matrix]", extra)
+  },
+  admTriggers: { getMergedStateForMatrix: () => null }
+};
+  function normalizeEndpoint(raw) {
+    let endpoint = String(raw || "").trim();
+    if (!endpoint) return "";
+    if (!/^https?:\/\//i.test(endpoint)) endpoint = `http://${endpoint}`;
+    return endpoint.replace(/\/+$/, "");
+  }
+  async function triggerJsonState(endpoint, payload) {
+    const normalized = normalizeEndpoint(endpoint);
+    if (!normalized) throw new Error("Missing WLED endpoint");
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+      throw new Error("Invalid Advanced Json payload");
+    }
+    const res = await fetch(`${normalized}/json/state`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return true;
+  }
+
+  function getControllerEndpoint(settings, controllerId) {
+    const controllers = parseControllers(settings?.wledControllersJson);
+    const match = controllers.find((item) => item.id === controllerId);
+    return normalizeEndpoint(match?.endpoint);
+  }
+  const wledMatrixHostChains = new Map();
+  const wledMatrixJsonChains = new Map();
+
+  function wledMatrixHostKey(url) {
+    const n = normalizeEndpoint(url);
+    return n || "";
+  }
+
+  function enqueueWledMatrixTask(hostNorm, task) {
+    if (!hostNorm) return Promise.resolve();
+    const prev = wledMatrixHostChains.get(hostNorm) || Promise.resolve();
+    const next = prev.then(() => task()).catch(() => {});
+    wledMatrixHostChains.set(hostNorm, next);
+    return next;
+  }
+
+  const wledMatrixLastSendByHost = new Map();
+  const wledMatrixLastJsonByHost = new Map();
+
+  const WLED_MATRIX_LED_MAX_LAYOUT = 2048;
+  const WLED_MATRIX_DIM_MAX_LAYOUT = 128;
+
+  function wledMatrixClampWh(w0, h0) {
+    let w = Math.max(1, Math.min(WLED_MATRIX_DIM_MAX_LAYOUT, Math.trunc(Number(w0)) || 16));
+    let h = Math.max(1, Math.min(WLED_MATRIX_DIM_MAX_LAYOUT, Math.trunc(Number(h0)) || 16));
+    while (w * h > WLED_MATRIX_LED_MAX_LAYOUT && h > 1) h -= 1;
+    while (w * h > WLED_MATRIX_LED_MAX_LAYOUT && w > 1) w -= 1;
+    return { w, h };
+  }
+
+  function wledMatrixParseDisplayOrientationToken(raw) {
+    let o = String(raw?.orientation ?? "").trim().toLowerCase().replace(/-/g, "_");
+    if (!o && String(raw?.scanMode || "").toLowerCase() === "cols") o = "vertical";
+    if (!o && String(raw?.scanMode || "").toLowerCase() === "rows") o = "horizontal";
+    if (!o) o = "horizontal";
+    if (o === "rows") o = "horizontal";
+    if (o === "cols") o = "vertical";
+    const mirrorX = o.includes("mirror") || raw?.mirrorX === true;
+    const vertical = o.startsWith("vertical");
+    const scanMode = vertical ? "cols" : "rows";
+    let orientation = vertical ? "vertical" : "horizontal";
+    if (vertical && mirrorX) orientation = "vertical_mirror";
+    else if (vertical) orientation = "vertical";
+    else if (mirrorX) orientation = "horizontal_mirror";
+    else orientation = "horizontal";
+    return { orientation, scanMode, mirrorX };
+  }
+
+  function wledMatrixNormalizeDisplayEntry(raw, ctrls) {
+    const cid = String(raw?.controllerId || "").trim() || String(ctrls[0]?.id || "").trim();
+    const wh = wledMatrixClampWh(raw?.w, raw?.h);
+    const serpentine = raw?.serpentine === true;
+    const po = wledMatrixParseDisplayOrientationToken(raw);
+    const segmentId = Math.max(0, Math.min(31, Math.trunc(Number(raw?.segmentId) || 0)));
+    const segmentLabel = String(raw?.segmentLabel || raw?.segmentName || raw?.label || "").trim();
+    const id =
+      String(raw?.id || "").trim() ||
+      `m_${Date.now()}_${Math.floor(Math.random() * 99999)}`;
+    return {
+      id,
+      controllerId: cid,
+      segmentId,
+      segmentLabel,
+      w: wh.w,
+      h: wh.h,
+      serpentine,
+      orientation: po.orientation,
+      scanMode: po.scanMode,
+      mirrorX: po.mirrorX
+    };
+  }
+
+  function wledMatrixLegacyDisplays(settings) {
+    const ctrls = parseControllers(settings?.wledControllersJson);
+    const wh = wledMatrixClampWh(settings.wledMatrixWledWidth, settings.wledMatrixWledHeight);
+    const cid = String(settings.wledMatrixWledControllerId0 || "").trim() || String(ctrls[0]?.id || "").trim();
+    const segId = Math.max(0, Math.min(31, Math.trunc(Number(settings.wledMatrixWledSegmentId) || 0)));
+    const orient =
+      String(settings.wledMatrixWledScanMode || "rows").toLowerCase() === "cols" ? "vertical" : "horizontal";
+    return [
+      wledMatrixNormalizeDisplayEntry(
+        {
+          id: "legacy",
+          controllerId: cid,
+          segmentId: segId,
+          w: wh.w,
+          h: wh.h,
+          serpentine: settings.wledMatrixWledSerpentine === true,
+          orientation: orient,
+          mirrorX: settings?.wledMatrixWledMirrorX === true
+        },
+        ctrls
+      )
+    ];
+  }
+
+  function wledMatrixParseDisplays(settings) {
+    const ctrls = parseControllers(settings?.wledControllersJson);
+    let arr = null;
+    try {
+      const raw = String(settings?.wledMatrixWledDisplaysJson || "").trim();
+      if (raw) {
+        const j = JSON.parse(raw);
+        if (Array.isArray(j) && j.length) {
+          arr = j.map((x) => wledMatrixNormalizeDisplayEntry(x, ctrls));
+        }
+      }
+    } catch {
+      arr = null;
+    }
+    if (!arr || !arr.length) return wledMatrixLegacyDisplays(settings);
+    return arr;
+  }
+
+  function wledMatrixGetDisplayLayout(settings, playerIndex0) {
+    const displays = wledMatrixParseDisplays(settings);
+    const pi = Number(playerIndex0) === 1 ? 1 : 0;
+    const d = displays[pi] || displays[0];
+    return {
+      segId: d.segmentId,
+      segmentLabel: String(d.segmentLabel || "").trim(),
+      w: d.w,
+      h: d.h,
+      serpentine: d.serpentine,
+      scanMode: d.scanMode,
+      mirrorX: d.mirrorX === true,
+      controllerId: String(d.controllerId || "").trim()
+    };
+  }
+
+  /** Kurzname fuer Worker-Log: optional `segmentLabel` in Matrix-JSON, sonst WLED-Platzhalter. */
+  function wledMatrixLogSegmentTitle(settings, playerIndex0) {
+    const { segmentLabel, segId } = wledMatrixGetDisplayLayout(settings, playerIndex0);
+    if (segmentLabel) return segmentLabel;
+    const sid = Math.max(0, Math.min(31, Math.trunc(Number(segId) || 0)));
+    return `Segment ${sid}`;
+  }
+
+  function wledMatrixGetControllerIdForPlayer(settings, playerIndex0) {
+    return wledMatrixGetDisplayLayout(settings, playerIndex0).controllerId;
+  }
+
+  async function postWledMatrixScreen(settings, baseUrl, body) {
+    const base = normalizeEndpoint(baseUrl);
+    if (!base || !body || typeof body !== "object") return;
+    const minGap = Math.max(0, Math.min(60000, Number(settings.wledMatrixMinIntervalMs) || 400));
+    const hostK = wledMatrixHostKey(base);
+    return enqueueWledMatrixTask(hostK, async () => {
+      const now = Date.now();
+      const last = wledMatrixLastSendByHost.get(hostK) || 0;
+      const wait = last + minGap - now;
+      if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+      const res = await fetch(`${base}/api/screen`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      wledMatrixLastSendByHost.set(hostK, Date.now());
+    });
+  }
+
+  function wledMatrixNormalizeHex6(raw) {
+    let s = String(raw || "").trim().replace(/^#/, "");
+    if (s.length === 3) {
+      s = s.split("").map((c) => c + c).join("");
+    }
+    if (!/^[0-9a-fA-F]{6}$/.test(s)) return "FFFFFF";
+    return s.toUpperCase();
+  }
+
+  /** `rows` = Zeilen-Serpentine (klassisch). `cols` = WLED 2D â€žOrientation: Verticalâ€œ + Serpentine (Spalten). */
+  function wledMatrixNormalizeScanMode(raw) {
+    return String(raw || "rows").toLowerCase() === "cols" ? "cols" : "rows";
+  }
+
+  function wledMatrixXYToLinearIndex(x, y, w, h, serpentine, scanMode) {
+    const sm = wledMatrixNormalizeScanMode(scanMode);
+    if (x < 0 || y < 0 || x >= w || y >= h) return -1;
+    if (sm === "cols") {
+      if (serpentine && (x & 1)) return x * h + (h - 1 - y);
+      return x * h + y;
+    }
+    if (serpentine && (y & 1)) return y * w + (w - 1 - x);
+    return y * w + x;
+  }
+
+  /** LED-Index aus Layout inkl. optional X-Spiegelung (Leserichtung / Rueckseite der Matrix). */
+  function wledMatrixToLinearIndex(layout, x, y) {
+    const w = Math.trunc(Number(layout?.w)) || 0;
+    const h = Math.trunc(Number(layout?.h)) || 0;
+    if (w < 1 || h < 1) return -1;
+    const xi = layout?.mirrorX === true ? w - 1 - x : x;
+    return wledMatrixXYToLinearIndex(xi, y, w, h, !!layout?.serpentine, wledMatrixNormalizeScanMode(layout?.scanMode));
+  }
+
+  function wledMatrixLinearIndexToXY(n, w, h, serpentine, scanMode) {
+    const sm = wledMatrixNormalizeScanMode(scanMode);
+    const nn = Math.trunc(Number(n));
+    if (!Number.isFinite(nn) || nn < 0 || nn >= w * h) return null;
+    if (sm === "cols") {
+      const x = Math.trunc(nn / h);
+      const rest = nn - x * h;
+      const y = serpentine && (x & 1) ? h - 1 - rest : rest;
+      return { x, y };
+    }
+    const y = Math.trunc(nn / w);
+    const rest = nn - y * w;
+    const x = serpentine && (y & 1) ? w - 1 - rest : rest;
+    return { x, y };
+  }
+
+  /** x01: immer gleiche Zifferngroesse wie bei drei Stellen â€” sonst werden 1â€“2 Stellen viel zu gross. */
+  const WLED_MATRIX_SCORE_SLOT_COUNT = 3;
+
+  /**
+   * Community-16Ã—16 / Matrix-Text (nur zur Einordnung, keine Laufzeit-Abhaengigkeit):
+   * - [vogler/LED-matrix](https://github.com/vogler/LED-matrix): 5Ã—3-Ziffern in NumPy, Serpentine-Spalten
+   *   `index = x*H + (H-1-y wenn x ungerade)`; Ausgabe per **UDP WARLS** (s. [kno.wled.ge UDP Realtime](https://kno.wled.ge/interfaces/udp-realtime/)), nicht per JSON.
+   * - [2dom/PxMatrix](https://github.com/2dom/PxMatrix): ESP8266/32, viele Font-/Scroll-Beispiele.
+   * - [bombcheck/esp_ws2812matrix_web_text](https://github.com/bombcheck/esp_ws2812matrix_web_text): Web-UI, scrollender Text.
+   * **Diese Extension (WLED-Modus â€žEinzel-LEDsâ€œ):** Punktestand als Bitmap â†’ HTTP POST **`/json/state`** mit `seg[].i`
+   * (RGB-Hex pro Index im Segment). WLED-**Effekte** laufen weiter auf dem Geraet; Presets triggert das Modul separat.
+   * UDP-WARLS waere zusaetzliche Geraete-Konfiguration (Port, Protokoll, Segment aus) â€” nicht 1:1 mit `seg[].i` mischbar.
+   */
+  /**
+   * Block-Ziffern 5Ã—7 (MSB = links), â€ž1â€œ nur 3 Spalten breit â€” wie uebliche LED-Matrix-Lesung (z. B. â€ž501â€œ).
+   * Jede Zeile `rows[r]` nutzt nur die untersten `w` Bits.
+   */
+  const WLED_MATRIX_DIGIT57 = {
+    "-": { w: 5, rows: [0, 0, 0, 31, 0, 0, 0] },
+    "0": { w: 5, rows: [14, 17, 17, 17, 17, 17, 14] },
+    "1": { w: 3, rows: [2, 2, 2, 2, 2, 2, 2] },
+    /* Klassische 5Ã—7-â€ž2â€œ (volle Breite unten); alternative Formen wirkten mit â€ž6â€œ/â€ž1â€œ verschmolzen. */
+    "2": { w: 5, rows: [31, 1, 31, 16, 31, 0, 0] },
+    "3": { w: 5, rows: [31, 1, 7, 1, 31, 1, 31] },
+    "4": { w: 5, rows: [17, 17, 31, 1, 1, 0, 0] },
+    "5": { w: 5, rows: [31, 16, 30, 1, 31, 0, 0] },
+    "6": { w: 5, rows: [14, 16, 31, 17, 31, 0, 0] },
+    "7": { w: 5, rows: [31, 1, 2, 4, 8, 16, 0] },
+    "8": { w: 5, rows: [31, 17, 17, 31, 17, 17, 31] },
+    "9": { w: 5, rows: [31, 17, 31, 1, 31, 0, 0] }
+  };
+
+  /**
+   * Unter ~18px Kantenlaenge liefert Canvas-Text praktisch nur verwischte Blobs (z. B. 16Ã—16).
+   * WLED â€žScrolling Textâ€œ laeuft intern als Effekt auf dem Geraet â€” hier: klare 3Ã—5-Bitmap-Ziffern.
+   */
+  function wledMatrixPreferBitmapOverVector(w, h) {
+    const a = Math.trunc(Number(w)) || 0;
+    const b = Math.trunc(Number(h)) || 0;
+    if (a < 1 || b < 1) return true;
+    if (Math.min(a, b) <= 18) return true;
+    if (a * b <= 360) return true;
+    return false;
+  }
+
+  /**
+   * Wie PixelIt `/api/screen` mit `bigFont` + `centerText`: Text auf wÃ—h rendern â†’ LED-Map.
+   * OffscreenCanvas im Service Worker; sonst Fallback-Bitmap-Ziffern.
+   * @param {object} [opts] `scoreDigitSlots`: true = Schriftgroesse an drei Stellen ausrichten (Punkte).
+   */
+  function wledMatrixRasterizeLikePixelIt(displayText, layout, fgHex, opts) {
+    const { w, h } = layout;
+    const o = opts && typeof opts === "object" ? opts : {};
+    const scoreSlots = o.scoreDigitSlots === true;
+    const hex = wledMatrixNormalizeHex6(fgHex);
+    const color = `#${hex}`;
+    const str = String(displayText ?? "").trim();
+    if (!str || w < 1 || h < 1) return null;
+    if (typeof OffscreenCanvas === "undefined") return null;
+    try {
+      const canvas = new OffscreenCanvas(w, h);
+      const ctx = canvas.getContext("2d", { alpha: true, willReadFrequently: true });
+      if (!ctx) return null;
+      ctx.fillStyle = "#000000";
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = color;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.imageSmoothingEnabled = false;
+      const pad = 1;
+      const len = str.length || 1;
+      const layoutSlots = scoreSlots ? WLED_MATRIX_SCORE_SLOT_COUNT : len;
+      const widthProbe = scoreSlots ? "888" : str;
+      let maxFs = Math.min(h - pad * 2, Math.floor((w - pad * 2) / (layoutSlots * 0.55)));
+      if (layoutSlots >= 3) maxFs = Math.min(maxFs, Math.floor((w - pad * 2) / (layoutSlots * 0.64)));
+      maxFs = Math.min(maxFs, h - pad * 2);
+      let chosen = Math.max(5, Math.min(maxFs, 96));
+      for (let fs = maxFs; fs >= 5; fs -= 1) {
+        ctx.font = `bold ${fs}px "Segoe UI",Roboto,Ubuntu,"Helvetica Neue",sans-serif`;
+        const mA = ctx.measureText(str);
+        const mP = ctx.measureText(widthProbe);
+        const tw = scoreSlots ? Math.max(mA.width, mP.width) : mA.width;
+        const th = fs;
+        if (tw <= w - pad * 2 && th <= h - pad * 2) {
+          chosen = fs;
+          break;
+        }
+      }
+      ctx.font = `bold ${chosen}px "Segoe UI",Roboto,Ubuntu,"Helvetica Neue",sans-serif`;
+      if (scoreSlots && chosen >= 6) {
+        const lw = Math.max(1, Math.min(3, Math.round(chosen / 10)));
+        ctx.lineWidth = lw;
+        ctx.lineJoin = "round";
+        ctx.strokeStyle = "#000000";
+        ctx.strokeText(str, w / 2, h / 2);
+      }
+      ctx.fillStyle = color;
+      ctx.fillText(str, w / 2, h / 2);
+      const img = ctx.getImageData(0, 0, w, h);
+      const cells = new Map();
+      for (let y = 0; y < h; y += 1) {
+        for (let x = 0; x < w; x += 1) {
+          const p = (y * w + x) * 4;
+          const a = img.data[p + 3];
+          const lum =
+            img.data[p] * 0.299 + img.data[p + 1] * 0.587 + img.data[p + 2] * 0.114;
+          /* Hintergrund: schwarz, Alpha 255 â€” mit AND wuerden alle Pixel â€žaktivâ€œ (ganze Matrix weiÃŸ). */
+          if (a < 12) continue;
+          if (lum < 52) continue;
+          const idx = wledMatrixToLinearIndex(layout, x, y);
+          if (idx >= 0 && idx < w * h) cells.set(idx, hex);
+        }
+      }
+      return cells.size > 0 ? cells : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Zeichenkette fuer Bitmap-Ziffern: X01-Rest positiv (max. 3 Stellen), Bull-Off-Naehe negativ (z. B. -1, -12).
+   */
+  function wledMatrixScoreCharsForBitmap(scoreText) {
+    const n = Number(scoreText);
+    if (Number.isFinite(n)) {
+      if (n < 0) {
+        const t = String(Math.trunc(n));
+        return t.length > 4 ? t.slice(0, 4) : t;
+      }
+      const t = String(Math.trunc(n));
+      return t.length > 3 ? t.slice(0, 3) : t;
+    }
+    const m = String(scoreText ?? "").trim().match(/^-?\d+/);
+    if (m) {
+      const t = m[0];
+      if (t.startsWith("-")) return t.length > 4 ? t.slice(0, 4) : t;
+      return t.slice(0, 3);
+    }
+    return "0";
+  }
+
+  function wledMatrixResolveCellsForScoreText(scoreText, layout, fgHex) {
+    const raw = wledMatrixScoreCharsForBitmap(scoreText);
+    const narrowW = Math.trunc(Number(layout?.w)) || 0;
+    const narrowH = Math.trunc(Number(layout?.h)) || 0;
+    /** 16Ã—16: 9px hohe Skizzen-Ziffern (Nutzer-Vorlage â€ž261â€œ), Abstand vor schmaler â€ž1â€œ etwas groesser. */
+    if (narrowW === 16 && narrowH === 16) {
+      const sketchCells = wledMatrixCollectCellsFor9hSketch(raw, layout, fgHex);
+      if (sketchCells && sketchCells.size > 0) return sketchCells;
+    }
+    /**
+     * Auf Breite â‰¤16 passen drei 5Ã—7-Ziffern nur knapp (oft 1 Spalte Clipping) â€” dann wirkt â€ž261â€œ/â€ž241â€œ
+     * schnell unleserlich. 3Ã—5 mit drei Slots bleibt in 16px sauber zentriert.
+     */
+    if (narrowW > 0 && narrowW <= 16 && (raw.length >= 3 || (raw.startsWith("-") && raw.length >= 2))) {
+      const cells35 = wledMatrixCollectCellsForDigits(raw, layout, fgHex);
+      if (cells35 && cells35.size > 0) return cells35;
+    }
+    const cells57 = wledMatrixCollectCellsForDigits57(raw, layout, fgHex);
+    if (cells57 && cells57.size > 0) return cells57;
+    /**
+     * Kein Canvas-Vektor fuer Punkte: bei LED-Groessen liefert `fillText` oft 3â€“5px hohe â€žBreiâ€œ-Blobs
+     * (s. 301 auf schmalen Panels). Nur Bitmap-Ziffern 5Ã—7 (oben) bzw. 3Ã—5-Fallback.
+     */
+    return wledMatrixCollectCellsForDigits(raw, layout, fgHex);
+  }
+
+  function wledMatrixResolveCellsForArrow(layout, fgHex) {
+    const { w, h } = layout;
+    if (!wledMatrixPreferBitmapOverVector(w, h)) {
+      const raster = wledMatrixRasterizeLikePixelIt("\u2192", layout, fgHex);
+      if (raster && raster.size > 0) return raster;
+    }
+    return wledMatrixCollectCellsForArrow(layout, fgHex);
+  }
+
+  /**
+   * 9 Zeilen hoch, variable Breite â€” an Nutzer-Skizze (16Ã—16, â€ž261â€œ) angelehnt.
+   * Zeilen: MSB = links, nur unterste `w` Bits nutzen. Nur fuer exakt 16Ã—16 Layout aktiv.
+   */
+  const WLED_MATRIX_DIGIT9H_SKETCH = {
+    "-": { w: 5, rows: [0, 0, 0, 0, 31, 0, 0, 0, 0] },
+    "0": { w: 4, rows: [15, 9, 9, 9, 9, 9, 9, 9, 15] },
+    "1": { w: 1, rows: [1, 1, 1, 1, 1, 1, 1, 1, 1] },
+    "2": { w: 5, rows: [31, 1, 1, 1, 31, 16, 16, 16, 31] },
+    "3": { w: 4, rows: [15, 9, 9, 1, 15, 1, 9, 9, 15] },
+    "4": { w: 4, rows: [9, 9, 9, 9, 15, 1, 1, 1, 1] },
+    "5": { w: 4, rows: [15, 8, 8, 15, 1, 1, 9, 9, 15] },
+    "6": { w: 4, rows: [15, 8, 8, 8, 15, 9, 9, 9, 15] },
+    "7": { w: 4, rows: [15, 1, 2, 2, 4, 4, 4, 4, 4] },
+    "8": { w: 4, rows: [15, 9, 9, 9, 15, 9, 9, 9, 15] },
+    "9": { w: 4, rows: [15, 9, 9, 9, 15, 8, 8, 8, 15] }
+  };
+
+  const WLED_MATRIX_9H_ROW_COUNT = 9;
+
+  /** Exakt 16Ã—16: Skizzen-Ziffern (9px hoch), Abstand vor â€ž1â€œ etwas groesser wie in der Vorlage. */
+  function wledMatrixCollectCellsFor9hSketch(text, layout, fgHex) {
+    const { w, h } = layout;
+    if (w !== 16 || h !== 16) return null;
+    const fg = wledMatrixNormalizeHex6(fgHex);
+    const str = wledMatrixScoreCharsForBitmap(text);
+    if (!str) return null;
+    for (let i = 0; i < str.length; i += 1) {
+      if (!WLED_MATRIX_DIGIT9H_SKETCH[str[i]]) return null;
+    }
+    const gapAfterFirst = 1;
+    const gapAfterSecond = str.length >= 3 && str[2] === "1" ? 2 : 1;
+    let unitW = 0;
+    for (let i = 0; i < str.length; i += 1) {
+      unitW += WLED_MATRIX_DIGIT9H_SKETCH[str[i]].w;
+      if (i < str.length - 1) unitW += i === 0 ? gapAfterFirst : gapAfterSecond;
+    }
+    if (unitW > w) return null;
+    const drawH = WLED_MATRIX_9H_ROW_COUNT;
+    if (drawH > h) return null;
+    const ox = Math.max(0, Math.floor((w - unitW) / 2));
+    const oy = Math.max(0, Math.round((h - drawH) / 2));
+    const cells = new Map();
+    let left = ox;
+    for (let k = 0; k < str.length; k += 1) {
+      if (k > 0) left += k === 1 ? gapAfterFirst : gapAfterSecond;
+      const g = WLED_MATRIX_DIGIT9H_SKETCH[str[k]];
+      const gw = g.w;
+      for (let r = 0; r < WLED_MATRIX_9H_ROW_COUNT; r += 1) {
+        const rowBits = g.rows[r] || 0;
+        for (let c = 0; c < gw; c += 1) {
+          if (((rowBits >> (gw - 1 - c)) & 1) === 0) continue;
+          const px = left + c;
+          const py = oy + r;
+          if (px < 0 || py < 0 || px >= w || py >= h) continue;
+          const idx = wledMatrixToLinearIndex(layout, px, py);
+          if (idx >= 0 && idx < w * h) cells.set(idx, fg);
+        }
+      }
+      left += gw;
+    }
+    return cells.size > 0 ? cells : null;
+  }
+
+  const WLED_MATRIX_DIGIT35 = {
+    "-": [0, 0, 7, 0, 0],
+    0: [7, 5, 5, 5, 7],
+    /* Schmale â€ž1â€œ nur mittlere Spalte â€” die alte [2,6,2,2,7]-Form frisst Nachbarziffern (z. B. 147). */
+    1: [1, 1, 1, 1, 1],
+    2: [7, 1, 7, 4, 7],
+    3: [7, 1, 7, 1, 7],
+    4: [5, 5, 7, 1, 1],
+    5: [7, 4, 7, 1, 7],
+    6: [7, 4, 7, 5, 7],
+    7: [7, 1, 1, 1, 1],
+    8: [7, 5, 7, 5, 7],
+    9: [7, 5, 7, 1, 7]
+  };
+
+  /** Nach rechts zeigende Fuellflaeche (Zug-Pfeil), hoeher/breiter als das alte 5Ã—5-Kreuz. */
+  function wledMatrixDartArrowRelativeCells() {
+    const gh = 7;
+    const gw = 10;
+    const pts = [];
+    const mid = (gh - 1) / 2;
+    for (let y = 0; y < gh; y += 1) {
+      const edge = Math.abs(y - mid);
+      for (let x = Math.ceil(edge); x < gw; x += 1) pts.push([x, y]);
+    }
+    return { pts, gw, gh };
+  }
+
+  function wledMatrixComputeDigitLayout(strLen, w, h) {
+    const dw = 3;
+    const dh = 5;
+    const maxScale = Math.min(8, Math.floor(h / dh), Math.floor(w / dw));
+    for (let scale = maxScale; scale >= 1; scale -= 1) {
+      const th = dh * scale;
+      if (th > h) continue;
+      const gapPrimary = Math.max(1, Math.floor(scale / 2));
+      const gapsToTry = scale <= 1 ? [0, 1] : [gapPrimary];
+      for (const gap of gapsToTry) {
+        const tw = strLen * dw * scale + (strLen - 1) * gap;
+        if (tw <= w && th <= h) return { scale, gap, cellW: dw * scale, cellH: dh * scale };
+      }
+    }
+    /* Schmalste Variante (gap 0), auch wenn tw > w â€” Pixel werden spaeter verworfen, aber nicht extra Breite erzwungen. */
+    return { scale: 1, gap: 0, cellW: 3, cellH: 5 };
+  }
+
+  function wledMatrixCollectCellsForDigits57(text, layout, fgHex) {
+    const { w, h } = layout;
+    const fg = wledMatrixNormalizeHex6(fgHex);
+    const str = wledMatrixScoreCharsForBitmap(text);
+    if (!str) return null;
+    /* Schmale Matrizen: zuerst gap 0 (z. B. â€ž121â€œ = 13px statt 15px), sonst 5Ã—7 nie in 12px Breite. */
+    const gapOrder = [0, 1];
+    for (let gi = 0; gi < gapOrder.length; gi += 1) {
+      const gap = gapOrder[gi];
+      let unitW = 0;
+      for (let i = 0; i < str.length; i += 1) {
+        const g = WLED_MATRIX_DIGIT57[str[i]];
+        if (!g) return null;
+        unitW += g.w + (i > 0 ? gap : 0);
+      }
+      const vertMax = Math.min(12, Math.floor(h / 7));
+      const horizMax = Math.floor(w / Math.max(1, unitW));
+      /**
+       * Keine Zwangs-Skala 1 bei `horizMax===0`: sonst wird breiter als `w` gezeichnet, Pixel verworfen
+       * â†’ unlesbare Ziffern (z. B. zwei 12Ã—-Haelften nebeneinander). Dann null â†’ 3Ã—5-Fallback.
+       */
+      const maxScale = vertMax < 1 || horizMax < 1 ? 0 : Math.min(vertMax, horizMax);
+      for (let scale = maxScale; scale >= 1; scale -= 1) {
+        const drawW = unitW * scale;
+        const drawH = 7 * scale;
+        if (drawH > h) continue;
+        if (drawW > w) continue;
+        const cells = new Map();
+        const ox = Math.max(0, Math.floor((w - drawW) / 2));
+        const oy = Math.max(0, Math.floor((h - drawH) / 2));
+        let left = ox;
+        for (let k = 0; k < str.length; k += 1) {
+          const g = WLED_MATRIX_DIGIT57[str[k]];
+          if (!g) return null;
+          const gw = g.w;
+          for (let r = 0; r < 7; r += 1) {
+            const rowBits = g.rows[r] || 0;
+            for (let c = 0; c < gw; c += 1) {
+              if (((rowBits >> (gw - 1 - c)) & 1) === 0) continue;
+              for (let sy = 0; sy < scale; sy += 1) {
+                for (let sx = 0; sx < scale; sx += 1) {
+                  const px = left + c * scale + sx;
+                  const py = oy + r * scale + sy;
+                  if (px < 0 || py < 0 || px >= w || py >= h) continue;
+                  const idx = wledMatrixToLinearIndex(layout, px, py);
+                  if (idx >= 0 && idx < w * h) cells.set(idx, fg);
+                }
+              }
+            }
+          }
+          left += (gw + gap) * scale;
+        }
+        if (cells.size > 0 && drawW <= w) return cells;
+      }
+    }
+    return null;
+  }
+
+  function wledMatrixCollectCellsForDigits(text, layout, fgHex) {
+    const { w, h } = layout;
+    const fg = wledMatrixNormalizeHex6(fgHex);
+    const cells = new Map();
+    const str = wledMatrixScoreCharsForBitmap(text) || "0";
+    const digitW = 3;
+    const digitH = 5;
+    const { scale, gap, cellW, cellH } = wledMatrixComputeDigitLayout(Math.max(str.length, 1), w, h);
+    const drawW = str.length * cellW + (str.length - 1) * gap;
+    const drawH = cellH;
+    const ox = Math.max(0, Math.floor((w - drawW) / 2));
+    const oy = Math.max(0, Math.floor((h - drawH) / 2));
+    let left = ox;
+    for (let k = 0; k < str.length; k += 1) {
+      const ch = str[k];
+      const rows = WLED_MATRIX_DIGIT35[ch];
+      if (!rows) {
+        left += cellW + gap;
+        continue;
+      }
+      for (let r = 0; r < digitH; r += 1) {
+        for (let c = 0; c < digitW; c += 1) {
+          if (((rows[r] >> (digitW - 1 - c)) & 1) === 0) continue;
+          for (let sy = 0; sy < scale; sy += 1) {
+            for (let sx = 0; sx < scale; sx += 1) {
+              const px = left + c * scale + sx;
+              const py = oy + r * scale + sy;
+              if (px < 0 || py < 0 || px >= w || py >= h) continue;
+              const idx = wledMatrixToLinearIndex(layout, px, py);
+              if (idx >= 0 && idx < w * h) cells.set(idx, fg);
+            }
+          }
+        }
+      }
+      left += cellW + gap;
+    }
+    return cells;
+  }
+
+  function wledMatrixCollectCellsForArrow(layout, fgHex) {
+    const { w, h } = layout;
+    const fg = wledMatrixNormalizeHex6(fgHex);
+    const cells = new Map();
+    const { pts, gw, gh } = wledMatrixDartArrowRelativeCells();
+    const maxScale = Math.min(8, Math.floor(w / gw), Math.floor(h / gh));
+    const scale = Math.max(1, maxScale);
+    const drawW = gw * scale;
+    const drawH = gh * scale;
+    const ox = Math.max(0, Math.floor((w - drawW) / 2));
+    const oy = Math.max(0, Math.floor((h - drawH) / 2));
+    for (const [dx, dy] of pts) {
+      for (let sy = 0; sy < scale; sy += 1) {
+        for (let sx = 0; sx < scale; sx += 1) {
+          const px = ox + dx * scale + sx;
+          const py = oy + dy * scale + sy;
+          if (px < 0 || py < 0 || px >= w || py >= h) continue;
+          const idx = wledMatrixToLinearIndex(layout, px, py);
+          if (idx >= 0 && idx < w * h) cells.set(idx, fg);
+        }
+      }
+    }
+    return cells;
+  }
+
+  /**
+   * WLED seg[].i: [clearStart, clearLen, fillHex, absIdx, hex, ...]
+   * clearStart/clearLen = Bereich der zuerst mit fillHex ueberschrieben wird; Paare nutzen absolute LED-Indizes im Segment.
+   */
+  function wledMatrixBuildSegI(clearStart, clearLen, cells) {
+    const cs = Math.max(0, Math.trunc(Number(clearStart)) || 0);
+    const cl = Math.max(1, Math.min(8192, Math.trunc(Number(clearLen)) || 1));
+    const i = [cs, cl, "000000"];
+    cells.forEach((hex, idx) => {
+      const n = Math.trunc(Number(idx));
+      if (!Number.isFinite(n) || n < 0 || n >= cl) return;
+      i.push(cs + n, wledMatrixNormalizeHex6(hex));
+    });
+    return i;
+  }
+
+  async function wledMatrixSendSegJsonThrottled(settings, endpoint, payload) {
+    const minGap = Math.max(0, Math.min(60000, Number(settings.wledMatrixMinIntervalMs) || 400));
+    const hostK = `${wledMatrixHostKey(endpoint)}|json`;
+    const now = Date.now();
+    const last = wledMatrixLastJsonByHost.get(hostK) || 0;
+    const wait = last + minGap - now;
+    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+    await triggerJsonState(endpoint, payload);
+    wledMatrixLastJsonByHost.set(hostK, Date.now());
+    try {
+      const seg0 = payload?.seg?.[0];
+      const iArr = seg0?.i;
+      const pairs = Array.isArray(iArr) && iArr.length > 3 ? (iArr.length - 3) / 2 : 0;
+      const host = String(normalizeEndpoint(endpoint) || "")
+        .replace(/^https?:\/\//i, "")
+        .split("/")[0];
+      ADM.logger?.info?.("wled", "matrix POST /json/state seg.i", {
+        host,
+        seg: seg0?.id,
+        fx: seg0?.fx,
+        pairs: Math.trunc(pairs),
+        transition: payload?.transition
+      });
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function wledMatrixQueueJson(settings, controllerId, asyncFn) {
+    const endpoint = getControllerEndpoint(settings, String(controllerId || "").trim());
+    if (!endpoint) return Promise.resolve();
+    const hostK = `${wledMatrixHostKey(endpoint)}|json`;
+    const prev = wledMatrixJsonChains.get(hostK) || Promise.resolve();
+    const next = prev.then(() => asyncFn(endpoint)).catch(() => {});
+    wledMatrixJsonChains.set(hostK, next);
+    return next;
+  }
+
+  /**
+   * Ein WLED-Segment pro Matrix-Eintrag (Spieler 1 / 2 aus `wledMatrixWledDisplaysJson`).
+   */
+  function wledMatrixBuildSegUpdatePayload(settings, cells, transition, playerIndex0) {
+    const pi = Number(playerIndex0) === 1 ? 1 : 0;
+    const layout = wledMatrixGetDisplayLayout(settings, pi);
+    const { segId, w, h } = layout;
+    const clearLen = w * h;
+    const iArr = wledMatrixBuildSegI(0, clearLen, cells);
+    /**
+     * Ohne `fx:0` kann ein laufender WLED-Effekt (z. B. â€žScrolling Textâ€œ mit â€ž261 : 241â€œ) weiterlaufen
+     * und mit `seg[].i` kollidieren â†’ Kauderwelsch. Solid = nur unsere Pixel (bis zum naechsten Preset).
+     */
+    return {
+      on: true,
+      transition,
+      seg: [{ id: segId, fx: 0, sx: 0, i: iArr }]
+    };
+  }
+
+  /** Gelbe [ADM]-Zeile im Worker-Mirror: `[ADM] <Segment-Titel> = <Punkte>`. */
+  function mirrorLogWledMatrixScore(playerIndex0, scoreText, settings) {
+    try {
+      const pi = Math.trunc(Number(playerIndex0));
+      if (!Number.isFinite(pi) || pi < 0 || pi > 1) return;
+      const s = String(scoreText ?? "").trim() || "â€”";
+      const st = settings && typeof settings === "object" ? settings : ADM.getSettings?.() || {};
+      const segmentLabel = wledMatrixLogSegmentTitle(st, pi);
+      ADM.triggerWorkerLog?.printAdmWledMatrixLine?.({ segmentLabel, score: s });
+    } catch {
+      // ignore
+    }
+  }
+
+  function wledMatrixPostDigits(settings, controllerId, scoreText, withFade, playerIndex0) {
+    const pi = Number(playerIndex0) === 1 ? 1 : 0;
+    void wledMatrixQueueJson(settings, controllerId, async (endpoint) => {
+      const layout = wledMatrixGetDisplayLayout(settings, pi);
+      const { w, h } = layout;
+      const total = w * h;
+      if (total < 1 || total > 8192) return;
+      const fg = settings.wledMatrixWledFgHex || "#FFFFFF";
+      const cells = wledMatrixResolveCellsForScoreText(scoreText, layout, fg);
+      const transition = withFade ? 12 : 0;
+      const payload = wledMatrixBuildSegUpdatePayload(settings, cells, transition, pi);
+      await wledMatrixSendSegJsonThrottled(settings, endpoint, payload);
+    });
+  }
+
+  function readWledMatrixPlayerScores(args) {
+    if (!args || typeof args !== "object") return null;
+    if (!Array.isArray(args.playerScores) || !args.playerScores.length) return null;
+    return args.playerScores.map((x) => (Number.isFinite(Number(x)) ? Math.trunc(Number(x)) : null));
+  }
+
+  function buildWledMatrixScoreBody(text, withFade) {
+    const s = String(text ?? "").trim().slice(0, 32);
+    if (!s) return null;
+    const out = {
+      text: {
+        textString: s,
+        bigFont: true,
+        scrollText: false,
+        scrollTextDelay: 40,
+        centerText: true,
+        position: { x: 8, y: 1 },
+        hexColor: "#FFFFFF"
+      }
+    };
+    if (withFade) {
+      out.switchAnimation = { aktiv: true, animation: "fade" };
+    }
+    return out;
+  }
+
+  function buildWledMatrixArrowBody() {
+    return {
+      switchAnimation: {
+        aktiv: true,
+        animation: "coloredBarWipe"
+      },
+      text: {
+        textString: "\u2192",
+        bigFont: true,
+        scrollText: true,
+        scrollTextDelay: 22,
+        centerText: true,
+        position: { x: 8, y: 1 },
+        hexColor: "#00E5FF"
+      }
+    };
+  }
+
+  const WLED_MATRIX_SCORE_KEYS = new Set([
+    "throw",
+    "gameshot",
+    "matchshot",
+    "x01_game_start",
+    "gameon",
+    "busted",
+    "player_turn",
+    "180",
+    "140",
+    "range_100_139"
+  ]);
+
+  export function scheduleWledMatrixFollowTrigger(key, args, settingsIn) {
+    const settings = settingsIn || getSettings();
+    const showScores = settings.wledMatrixShowScores === true;
+    const showTurn = settings.wledMatrixShowPlayerTurn === true;
+    if (!showScores && !showTurn) return;
+    const mode = String(settings.wledMatrixOutput || "pixelit").toLowerCase() === "wled_leds" ? "wled_leds" : "pixelit";
+
+    const u0 = String(settings.wledMatrixPlayer0Url || "").trim();
+    const u1 = String(settings.wledMatrixPlayer1Url || "").trim();
+    const cid0 = wledMatrixGetControllerIdForPlayer(settings, 0);
+    const cid1 = wledMatrixGetControllerIdForPlayer(settings, 1);
+    const ep0 = getControllerEndpoint(settings, cid0);
+    const ep1 = getControllerEndpoint(settings, cid1);
+
+    const hasDest = mode === "wled_leds" ? !!(ep0 || ep1) : !!(u0 || u1);
+    if (!hasDest) return;
+    if (!WLED_MATRIX_SCORE_KEYS.has(key)) return;
+
+    /**
+     * Bridge-`player` ist oft falsch (z. B. immer 0). `throwLogPlayerIndex` im Visit-Meta kommt aus dem Tracker
+     * und muss Vorrang haben â€” sonst falsche Matrix + falsche `[ADM] â€¦ = Rest`-Zeile bei `throw`/`busted`/Highscores.
+     */
+    const visitPiRaw = args?.__admVisitMeta?.throwLogPlayerIndex;
+    const fromVisit =
+      visitPiRaw != null &&
+      visitPiRaw !== "" &&
+      Number.isFinite(Number(visitPiRaw))
+        ? Math.trunc(Number(visitPiRaw))
+        : null;
+    const activePiRaw =
+      fromVisit != null && fromVisit >= 0 && fromVisit <= 15
+        ? fromVisit
+        : args?.playerIndex ?? args?.player;
+    const activePi = Number.isFinite(Number(activePiRaw)) ? Math.trunc(Number(activePiRaw)) : null;
+
+    let scores = readWledMatrixPlayerScores(args);
+    /** `x01_game_start` / WS-`gameon`: Payload hatte oft keine Scores â€” wie auf dem Display aus merged State. */
+    if (
+      (key === "x01_game_start" || key === "gameon") &&
+      (!scores ||
+        scores.length < 2 ||
+        scores[0] == null ||
+        scores[1] == null ||
+        !Number.isFinite(scores[0]) ||
+        !Number.isFinite(scores[1]))
+    ) {
+      try {
+        const merged = ADM.admTriggers?.getMergedStateForMatrix?.();
+        if (Array.isArray(merged?.playerScores) && merged.playerScores.length >= 2) {
+          const alt = merged.playerScores.map((x) => (Number.isFinite(Number(x)) ? Math.trunc(Number(x)) : null));
+          if (alt[0] != null && alt[1] != null && Number.isFinite(alt[0]) && Number.isFinite(alt[1])) {
+            scores = alt;
+          }
+        }
+      } catch {
+        /* ignore */
+      }
+    }
+    /** Viele `throw`-Payloads haben kein `playerScores[]` â€” Rest steht in `__admVisitMeta` (Tracker). */
+    if ((!scores || !scores.length) && key === "throw") {
+      const meta = args?.__admVisitMeta;
+      const rem =
+        meta?.throwerRemainingScore != null && Number.isFinite(Number(meta.throwerRemainingScore))
+          ? Math.trunc(Number(meta.throwerRemainingScore))
+          : null;
+      const ti =
+        meta?.throwLogPlayerIndex != null && Number.isFinite(Number(meta.throwLogPlayerIndex))
+          ? Math.trunc(Number(meta.throwLogPlayerIndex))
+          : activePi;
+      if (rem != null && ti !== null && (ti === 0 || ti === 1)) {
+        scores = [null, null];
+        scores[ti] = rem;
+      }
+    } else if (key === "throw" && scores && scores.length >= 2) {
+      /** `playerScores` kann den Wuerfer-Slot kurz `null` lassen â€” Tracker-Rest einsetzen. */
+      const meta = args?.__admVisitMeta;
+      const rem =
+        meta?.throwerRemainingScore != null && Number.isFinite(Number(meta.throwerRemainingScore))
+          ? Math.trunc(Number(meta.throwerRemainingScore))
+          : null;
+      const ti =
+        meta?.throwLogPlayerIndex != null && Number.isFinite(Number(meta.throwLogPlayerIndex))
+          ? Math.trunc(Number(meta.throwLogPlayerIndex))
+          : activePi;
+      if (rem != null && ti !== null && (ti === 0 || ti === 1) && ti < scores.length) {
+        const cur = scores[ti];
+        if (cur == null || !Number.isFinite(cur)) {
+          scores = scores.slice();
+          scores[ti] = rem;
+        }
+      }
+    }
+
+    /** `emit("throw")` haengt oft WS-`playerScores` an, die noch den Stand **vor** dem Wurf haben â€” Meta-Rest nach Wurf hat Vorrang. */
+    if (key === "throw") {
+      const meta = args?.__admVisitMeta;
+      const remPost =
+        meta?.throwerRemainingScore != null && Number.isFinite(Number(meta.throwerRemainingScore))
+          ? Math.trunc(Number(meta.throwerRemainingScore))
+          : null;
+      const ti =
+        meta?.throwLogPlayerIndex != null && Number.isFinite(Number(meta.throwLogPlayerIndex))
+          ? Math.trunc(Number(meta.throwLogPlayerIndex))
+          : activePi;
+      if (remPost != null && (ti === 0 || ti === 1)) {
+        if (!scores || scores.length < 2) {
+          scores = [null, null];
+        } else {
+          scores = scores.slice();
+        }
+        while (scores.length < 2) scores.push(null);
+        scores[ti] = remPost;
+      }
+    }
+
+    const pushScore = (pi, withFade) => {
+      if (!showScores || !scores || pi < 0 || pi > 1 || pi >= scores.length) return;
+      const v = scores[pi];
+      if (v == null || !Number.isFinite(v)) return;
+      const scoreStr = String(Math.trunc(v));
+      if (mode === "wled_leds") {
+        const cid = pi === 0 ? cid0 : cid1;
+        const ep = pi === 0 ? ep0 : ep1;
+        if (!cid || !ep) return;
+        mirrorLogWledMatrixScore(pi, scoreStr, settings);
+        wledMatrixPostDigits(settings, cid, scoreStr, withFade, pi);
+        return;
+      }
+      const url = pi === 0 ? u0 : u1;
+      if (!url) return;
+      const body = buildWledMatrixScoreBody(scoreStr, withFade);
+      if (!body) return;
+      mirrorLogWledMatrixScore(pi, scoreStr, settings);
+      void postWledMatrixScreen(settings, url, body);
+    };
+
+    if (key === "player_turn") {
+      const remFromArgs =
+        args?.remainingScore != null && Number.isFinite(Number(args.remainingScore))
+          ? Math.trunc(Number(args.remainingScore))
+          : null;
+      const remFromScores =
+        showScores && scores && activePi != null && activePi >= 0 && activePi < scores.length
+          && scores[activePi] != null && Number.isFinite(scores[activePi])
+          ? scores[activePi]
+          : null;
+      const rem = remFromArgs != null ? remFromArgs : remFromScores;
+      const turnUrl =
+        activePi != null && activePi >= 0 && activePi <= 1 ? (activePi === 0 ? u0 : u1) : "";
+      const turnCid =
+        activePi != null && activePi >= 0 && activePi <= 1 ? (activePi === 0 ? cid0 : cid1) : "";
+      const turnEp =
+        activePi != null && activePi >= 0 && activePi <= 1 ? (activePi === 0 ? ep0 : ep1) : "";
+
+      if (showScores && scores) {
+        if (showTurn && activePi != null && activePi >= 0 && activePi <= 1) {
+          const inactive = activePi === 0 ? 1 : 0;
+          if (inactive >= 0 && inactive <= 1 && inactive < scores.length) {
+            pushScore(inactive, true);
+          }
+        } else {
+          pushScore(0, true);
+          pushScore(1, true);
+        }
+      }
+
+      if (showTurn && rem != null && Number.isFinite(rem)) {
+        const arrowMs = Math.max(120, Math.min(5000, Number(settings.wledMatrixArrowMs) || 600));
+        if (mode === "wled_leds" && turnEp && turnCid) {
+          const turnPi =
+            activePi != null && activePi >= 0 && activePi <= 1 ? activePi : 0;
+          void wledMatrixQueueJson(settings, turnCid, async (endpoint) => {
+            const layout = wledMatrixGetDisplayLayout(settings, turnPi);
+            const { w, h } = layout;
+            const total = w * h;
+            if (total < 1 || total > 8192) return;
+            const fgA = settings.wledMatrixWledArrowHex || "#00E5FF";
+            const cellsA = wledMatrixResolveCellsForArrow(layout, fgA);
+            await wledMatrixSendSegJsonThrottled(
+              settings,
+              endpoint,
+              wledMatrixBuildSegUpdatePayload(settings, cellsA, 0, turnPi)
+            );
+            await new Promise((r) => setTimeout(r, arrowMs));
+            const fg = settings.wledMatrixWledFgHex || "#FFFFFF";
+            const cells = wledMatrixResolveCellsForScoreText(String(rem), layout, fg);
+            await wledMatrixSendSegJsonThrottled(
+              settings,
+              endpoint,
+              wledMatrixBuildSegUpdatePayload(settings, cells, 12, turnPi)
+            );
+            if (activePi != null && activePi >= 0 && activePi <= 1) {
+              mirrorLogWledMatrixScore(activePi, String(rem), settings);
+            }
+          });
+        } else if (turnUrl) {
+          void enqueueWledMatrixTask(wledMatrixHostKey(turnUrl), async () => {
+            await postWledMatrixScreen(settings, turnUrl, buildWledMatrixArrowBody());
+            await new Promise((r) => setTimeout(r, arrowMs));
+            await postWledMatrixScreen(settings, turnUrl, buildWledMatrixScoreBody(String(rem), true));
+            if (activePi != null && activePi >= 0 && activePi <= 1) {
+              mirrorLogWledMatrixScore(activePi, String(rem), settings);
+            }
+          });
+        }
+      }
+      return;
+    }
+
+    if (
+      showScores &&
+      scores &&
+      (key === "throw" ||
+        key === "gameshot" ||
+        key === "matchshot" ||
+        key === "busted" ||
+        key === "x01_game_start" ||
+        key === "gameon" ||
+        key === "180" ||
+        key === "140" ||
+        key === "range_100_139")
+    ) {
+      const perThrowerOnly =
+        key === "throw" ||
+        key === "busted" ||
+        key === "180" ||
+        key === "140" ||
+        key === "range_100_139";
+      if (perThrowerOnly && (activePi === 0 || activePi === 1)) {
+        pushScore(activePi, key !== "throw");
+      } else {
+        pushScore(0, key !== "throw");
+        pushScore(1, key !== "throw");
+      }
+    }
+  }

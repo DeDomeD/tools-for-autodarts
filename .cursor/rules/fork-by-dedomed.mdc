@@ -1,0 +1,24 @@
+---
+description: Neue Features nur unter Fork by DeDomeD; Upstream nur dünne Hooks
+globs:
+  - "**/*"
+alwaysApply: true
+---
+
+# Fork by DeDomeD
+
+Alle **neuen** Erweiterungen (Migration aus Autodarts Modules, ADM-Features) gehören in:
+
+`Autodarts-Tools-ADM/Fork by DeDomeD/`
+
+- `lib/` — Logik ohne Vue
+- `components/` — Vue-UI
+- `integrations/` — Hooks für Upstream (`background`, Menü, Toolbar)
+- `entrypoints/` — eigene Extension-Seiten (z. B. Logger-Popout)
+- `docs/` — Migrations-Doku
+
+Import-Alias: `@dedomed/…`
+
+**Upstream** (`entrypoints/`, `components/PageConfig.vue` außerhalb des Fork-Ordners): nur minimale Imports und Aufrufe aus `@dedomed`, keine neue Feature-Logik dort.
+
+WXT-Brücke für HTML-Entrypoints darf in `entrypoints/*.html` bleiben (einzeiliges Skript → Fork).

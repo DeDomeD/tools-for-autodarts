@@ -1,0 +1,24 @@
+---
+description: PFLICHT — Bei jeder Änderung adm.N in package.json hochzählen (adm.1 → adm.2)
+alwaysApply: true
+---
+
+# ADM-Versions-Suffix (adm.N) — Pflicht
+
+## Regel
+
+**Jede** Dateiänderung in `Autodarts-Tools-ADM/` → in derselben Antwort `package.json` → `"version"` → `adm.N` um **1** erhöhen.
+
+Verpflichtend, nicht sporadisch. Keine Dateiänderung ohne Version-Bump abschließen.
+
+**Ausnahmen nur bei:** reinem Lesen/Erklären ohne Schreiben, oder explizitem User-Wunsch „Version nicht ändern“.
+
+## Format
+
+`2.2.8-adm.2` → `2.2.8-adm.3` (nur Suffix; Semver-Basis unverändert lassen)
+
+## Abschluss
+
+Letzter Satz: „Aktuelle ADM-Version: **…**.“
+
+Siehe auch Workspace-Regel `.cursor/rules/adm-tools-version-bump.mdc`.

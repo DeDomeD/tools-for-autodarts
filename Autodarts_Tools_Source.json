@@ -1,0 +1,177 @@
+{
+  "name": "Autodarts Tools Source",
+  "subtitle": "AltStore Source for Tools for Autodarts",
+  "description": "Install and Update Tools for Autodarts directly through AltStore.",
+  "iconURL": "https://i.imgur.com/I4ZLN8l.png",
+  "website": "https://github.com/creazy231/tools-for-autodarts",
+  "tintColor": "#6156e2",
+  "featuredApps": [
+    "com.boltapi.autodarts-tools"
+  ],
+  "apps": [
+    {
+      "name": "Tools for Autodarts",
+      "bundleIdentifier": "com.boltapi.autodarts-tools",
+      "developerName": "Tobias Thiele",
+      "subtitle": "Enhance your Autodarts experience",
+      "localizedDescription": "Tools for Autodarts is a browser extension that enhances your gaming experience on autodarts.io. It adds numerous quality-of-life features, customization options, and advanced functionality to make your Autodarts experience more enjoyable and personalized.",
+      "iconURL": "https://i.imgur.com/I4ZLN8l.png",
+      "tintColor": "#6156e2",
+      "category": "entertainment",
+      "screenshots": [],
+      "versions": [
+        {
+          "version": "2.2.8",
+          "date": "2026-03-23T08:41:22.159Z",
+          "localizedDescription": null,
+          "downloadURL": "https://github.com/creazy231/tools-for-autodarts/releases/latest/download/autodarts-tools-ios.ipa",
+          "size": 32012437,
+          "buildVersion": "2.2.8",
+          "minOSVersion": "15.6"
+        },
+        {
+          "version": "2.2.7",
+          "date": "2026-03-19T06:18:18.492Z",
+          "localizedDescription": null,
+          "downloadURL": "https://github.com/creazy231/tools-for-autodarts/releases/latest/download/autodarts-tools-ios.ipa",
+          "size": 31288667,
+          "buildVersion": "2.2.7",
+          "minOSVersion": "15.6"
+        },
+        {
+          "version": "2.2.6",
+          "date": "2026-03-06T14:35:49.968Z",
+          "localizedDescription": null,
+          "downloadURL": "https://github.com/creazy231/tools-for-autodarts/releases/latest/download/autodarts-tools-ios.ipa",
+          "size": 30655769,
+          "buildVersion": "2.2.6",
+          "minOSVersion": "15.6"
+        },
+        {
+          "version": "2.2.5",
+          "date": "2026-03-06T12:08:46.670Z",
+          "localizedDescription": null,
+          "downloadURL": "https://github.com/creazy231/tools-for-autodarts/releases/latest/download/autodarts-tools-ios.ipa",
+          "size": 30655368,
+          "buildVersion": "2.2.5",
+          "minOSVersion": "15.6"
+        },
+        {
+          "version": "2.2.3",
+          "date": "2026-01-21T07:18:51.631Z",
+          "localizedDescription": null,
+          "downloadURL": "https://github.com/creazy231/tools-for-autodarts/releases/latest/download/autodarts-tools-ios.ipa",
+          "size": 30655334,
+          "buildVersion": "2.2.3",
+          "minOSVersion": "15.6"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {}
+      }
+    }
+  ],
+  "news": [
+    {
+      "title": "Tools for Autodarts 2.2.8 Available!",
+      "identifier": "news_2_2_8_1774255282160",
+      "caption": "Version 2.2.8 is now available with new features and improvements.",
+      "date": "2026-03-23T08:41:22.159Z",
+      "tintColor": "#6156e2",
+      "notify": true,
+      "url": "https://github.com/creazy231/tools-for-autodarts",
+      "appID": "com.boltapi.autodarts-tools"
+    },
+    {
+      "title": "Tools for Autodarts 2.2.7 Available!",
+      "identifier": "news_2_2_7_1772808629219",
+      "caption": "Version 2.2.7 is now available with new features and improvements.",
+      "date": "2026-03-06T14:50:29.219Z",
+      "tintColor": "#6156e2",
+      "notify": true,
+      "url": "https://github.com/creazy231/tools-for-autodarts",
+      "appID": "com.boltapi.autodarts-tools"
+    },
+    {
+      "title": "Tools for Autodarts 2.2.6 Available!",
+      "identifier": "news_2_2_6_1772807749969",
+      "caption": "Version 2.2.6 is now available with new features and improvements.",
+      "date": "2026-03-06T14:35:49.968Z",
+      "tintColor": "#6156e2",
+      "notify": true,
+      "url": "https://github.com/creazy231/tools-for-autodarts",
+      "appID": "com.boltapi.autodarts-tools"
+    },
+    {
+      "title": "Tools for Autodarts 2.2.5 Available!",
+      "identifier": "news_2_2_5_1769088318053",
+      "caption": "Version 2.2.5 is now available with new features and improvements.",
+      "date": "2026-01-22T13:25:18.053Z",
+      "tintColor": "#6156e2",
+      "notify": true,
+      "url": "https://github.com/creazy231/tools-for-autodarts",
+      "appID": "com.boltapi.autodarts-tools"
+    },
+    {
+      "title": "Tools for Autodarts 2.2.3 Available!",
+      "identifier": "news_2_2_3_1768979931631",
+      "caption": "Version 2.2.3 is now available with new features and improvements.",
+      "date": "2026-01-21T07:18:51.631Z",
+      "tintColor": "#6156e2",
+      "notify": true,
+      "url": "https://github.com/creazy231/tools-for-autodarts",
+      "appID": "com.boltapi.autodarts-tools"
+    },
+    {
+      "title": "Tools for Autodarts 2.2.2 Available!",
+      "identifier": "news_2_2_2_1768902675699",
+      "caption": "Version 2.2.2 is now available with new features and improvements.",
+      "date": "2026-01-20T09:51:15.699Z",
+      "tintColor": "#6156e2",
+      "notify": true,
+      "url": "https://github.com/creazy231/tools-for-autodarts",
+      "appID": "com.boltapi.autodarts-tools"
+    },
+    {
+      "title": "Tools for Autodarts 2.2.0 Available!",
+      "identifier": "news_2_2_0_1767371699356",
+      "caption": "Version 2.2.0 is now available with new features and improvements.",
+      "date": "2026-01-02T16:34:59.355Z",
+      "tintColor": "#6156e2",
+      "notify": true,
+      "url": "https://github.com/creazy231/tools-for-autodarts",
+      "appID": "com.boltapi.autodarts-tools"
+    },
+    {
+      "title": "Tools for Autodarts 2.1.27 Available!",
+      "identifier": "news_2_1_27_1765274360553",
+      "caption": "Version 2.1.27 is now available with new features and improvements.",
+      "date": "2025-12-09T09:59:20.552Z",
+      "tintColor": "#6156e2",
+      "notify": true,
+      "url": "https://github.com/creazy231/tools-for-autodarts",
+      "appID": "com.boltapi.autodarts-tools"
+    },
+    {
+      "title": "Tools for Autodarts 2.1.25 Available!",
+      "identifier": "news_2_1_25_1764055418488",
+      "caption": "Version 2.1.25 is now available with new features and improvements.",
+      "date": "2025-11-25T07:23:38.487Z",
+      "tintColor": "#6156e2",
+      "notify": true,
+      "url": "https://github.com/creazy231/tools-for-autodarts",
+      "appID": "com.boltapi.autodarts-tools"
+    },
+    {
+      "title": "Tools for Autodarts 2.1.24 Available!",
+      "identifier": "news_2_1_24_1763616274887",
+      "caption": "Version 2.1.24 is now available with new features and improvements.",
+      "date": "2025-11-20T05:24:34.886Z",
+      "tintColor": "#6156e2",
+      "notify": true,
+      "url": "https://github.com/creazy231/tools-for-autodarts",
+      "appID": "com.boltapi.autodarts-tools"
+    }
+  ]
+}

@@ -1,0 +1,186 @@
+/**
+ * Theme-Galerie eingebettet in Autodarts Tools — Chakra/Tools-Look statt ADM-Popup.
+ */
+:root {
+  --chakra-colors-whiteAlpha-200: rgba(255, 255, 255, 0.08);
+  --chakra-colors-whiteAlpha-300: rgba(255, 255, 255, 0.16);
+  --chakra-colors-whiteAlpha-900: rgba(255, 255, 255, 0.92);
+  --chakra-colors-card-background: rgba(255, 255, 255, 0.06);
+  --chakra-colors-blue-400: #4299e1;
+
+  --bg1: transparent;
+  --bg2: transparent;
+  --app-gradient: none;
+  --card: var(--chakra-colors-card-background);
+  --card2: rgba(255, 255, 255, 0.04);
+  --stroke: rgba(255, 255, 255, 0.08);
+  --text: var(--chakra-colors-whiteAlpha-900);
+  --muted: rgba(255, 255, 255, 0.7);
+  --muted2: rgba(255, 255, 255, 0.45);
+  --accent: var(--chakra-colors-blue-400);
+  --accent2: #3182ce;
+}
+
+html,
+body {
+  background: transparent !important;
+  position: static !important;
+  inset: auto !important;
+  width: 100% !important;
+  min-height: 0 !important;
+  height: auto !important;
+  max-height: none !important;
+  overflow: visible !important;
+}
+
+body {
+  font-family: var(--chakra-fonts-body, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif);
+  color: var(--chakra-colors-whiteAlpha-900);
+}
+
+#adm-themes-root {
+  width: 100%;
+  min-width: 0;
+}
+
+#adm-themes-root .title {
+  font-size: 1.125rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  margin: 0 0 1rem;
+}
+
+#adm-themes-root .titleMeta {
+  display: none;
+}
+
+#adm-themes-root .card {
+  background: var(--chakra-colors-card-background) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 0.375rem !important;
+  box-shadow: none !important;
+  padding: 1.25rem !important;
+}
+
+#adm-themes-root .btnPrimary {
+  background: var(--chakra-colors-whiteAlpha-200) !important;
+  border: none !important;
+  color: var(--chakra-colors-whiteAlpha-900) !important;
+  border-radius: 0.375rem !important;
+  font-weight: 600 !important;
+}
+
+#adm-themes-root .btnPrimary:hover {
+  background: var(--chakra-colors-whiteAlpha-300) !important;
+}
+
+#adm-themes-root .btn {
+  background: transparent !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  color: var(--chakra-colors-whiteAlpha-900) !important;
+  border-radius: 0.375rem !important;
+}
+
+#adm-themes-root .btn:hover {
+  background: var(--chakra-colors-whiteAlpha-200) !important;
+}
+
+#adm-themes-root .pill {
+  background: rgba(66, 153, 225, 0.15) !important;
+  border-color: rgba(66, 153, 225, 0.35) !important;
+  color: var(--chakra-colors-whiteAlpha-900) !important;
+}
+
+#adm-themes-root .input,
+#adm-themes-root select.input {
+  background: var(--chakra-colors-whiteAlpha-200) !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  border-radius: 0.375rem !important;
+  color: var(--chakra-colors-whiteAlpha-900) !important;
+}
+
+#adm-themes-root .hint,
+#adm-themes-root .label {
+  color: rgba(255, 255, 255, 0.7) !important;
+}
+
+#adm-themes-root .sectionTitle,
+#adm-themes-root .cardTitle,
+#adm-themes-root .liTitle {
+  color: var(--chakra-colors-whiteAlpha-900) !important;
+}
+
+#adm-themes-root .communityModalDialog,
+#adm-themes-root .hueModalDialog {
+  background: rgba(12, 16, 24, 0.95) !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  border-radius: 0.375rem !important;
+}
+
+#adm-themes-root .communityModalBackdrop,
+#adm-themes-root .hueModalBackdrop {
+  background: rgba(0, 0, 0, 0.55) !important;
+}
+
+.adm-themes-iframe-error {
+  color: #fca5a5;
+  padding: 1rem;
+  font-size: 0.875rem;
+}
+
+/* Theme Galerie: „Alle Themes durchsuchen“ dauerhaft eingebettet */
+body.adm-themes-mode-gallery #adm-themes-root .communityGalleryInline {
+  display: block !important;
+  position: static !important;
+  inset: auto !important;
+  background: transparent !important;
+  backdrop-filter: none !important;
+  padding: 0 !important;
+  z-index: auto !important;
+}
+
+body.adm-themes-mode-gallery #adm-themes-root .communityGalleryInline .communityModalDialog {
+  height: auto !important;
+  min-height: 760px !important;
+  max-height: none !important;
+}
+
+body.adm-themes-mode-gallery #adm-themes-root .communityModalGrid {
+  flex: 1 1 auto;
+  min-height: 480px;
+  max-height: none;
+  overflow: auto;
+}
+
+body.adm-themes-mode-config {
+  overflow: visible !important;
+  height: auto !important;
+}
+
+body.adm-themes-mode-config #adm-themes-root {
+  width: 100%;
+}
+
+body.adm-themes-mode-config #adm-themes-root .card {
+  margin-bottom: 0.5rem;
+  background: var(--chakra-colors-card-background) !important;
+}
+
+body.adm-themes-mode-bridge {
+  overflow: hidden !important;
+  height: 1px !important;
+  min-height: 0 !important;
+}
+
+body.adm-themes-mode-bridge #adm-themes-root,
+body.adm-themes-mode-bridge .adm-themes-bridge-host {
+  position: fixed !important;
+  left: -9999px !important;
+  top: 0 !important;
+  width: 1px !important;
+  height: 1px !important;
+  overflow: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
